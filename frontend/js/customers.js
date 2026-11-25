@@ -1,4 +1,4 @@
-// =========================================================
+﻿//=========================================================
 // ALLGASKLIMA CRM
 // CUSTOMERS.JS
 // =========================================================
@@ -533,6 +533,19 @@ function fillCustomerForm(customer) {
     }
 
     updateNoteCustomerStatus();
+   setTimeout(() => {
+    updateQuickOrderButton();
+
+    if (
+        /Android/i.test(navigator.userAgent) &&
+        getOrderButtonMode() === "quick"
+    ) {
+        saveOrderBtn.scrollIntoView({
+            behavior: "instant",
+            block: "center"
+        });
+    }
+}, 1000); 
 }
 
 
@@ -773,13 +786,18 @@ async function searchCustomer() {
             "success-message"
         );
 
-        if (newCustomerForm) {
-            newCustomerForm
-                .scrollIntoView({
-                    behavior: "smooth",
-                    block: "start"
-                });
-        }
+        if (
+    newCustomerForm &&
+    !(
+        /Android/i.test(navigator.userAgent) &&
+        getOrderButtonMode() === "quick"
+    )
+) {
+    newCustomerForm.scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+    });
+}
 
     } catch (error) {
         console.error(
@@ -1638,3 +1656,52 @@ function updateNoteCustomerStatus() { const light = document.getElementById("not
 
 
 const noteOrderJumpBtn = document.getElementById("noteOrderJumpBtn"); if (noteOrderJumpBtn) { noteOrderJumpBtn.addEventListener("click", () => { const section = document.getElementById("cylinderOrderSection"); if (section) section.scrollIntoView({ behavior: "smooth", block: "start" }); }); }
+document.addEventListener("DOMContentLoaded", () => {
+    const input = document.getElementById("area");
+    const list = document.getElementById("areas");
+    if (!input || !list) return;
+
+    const areas = Array.from(list.options, o => o.value);
+    input.removeAttribute("list");
+
+    const menu = document.createElement("div");
+    menu.style.cssText = "display:none;max-height:220px;overflow-y:auto;background:white;color:black;border:1px solid #aaa;border-radius:6px;";
+    input.after(menu);
+
+    const normalize = s => s.toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+
+    function showAreas() {
+        menu.innerHTML = "";
+
+        areas.filter(a =>
+            normalize(a).includes(normalize(input.value))
+        ).forEach(area => {
+            const item = document.createElement("button");
+            item.type = "button";
+            item.textContent = area;
+            item.style.cssText = "display:block;width:100%;padding:12px;text-align:left;background:white;color:black;border:0;border-bottom:1px solid #ddd;";
+
+            item.onclick = () => {
+                input.value = area;
+                input.dispatchEvent(new Event("input", {bubbles:true}));
+                menu.style.display = "none";
+            };
+
+            menu.appendChild(item);
+        });
+
+        menu.style.display = menu.children.length ? "block" : "none";
+    }
+
+    input.addEventListener("focus", showAreas);
+    input.addEventListener("click", showAreas);
+    input.addEventListener("input", showAreas);
+
+    document.addEventListener("click", e => {
+        if (e.target !== input && !menu.contains(e.target)) {
+            menu.style.display = "none";
+        }
+    });
+});

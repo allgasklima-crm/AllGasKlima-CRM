@@ -88,21 +88,18 @@ def archive_old_orders():
     deleted = 0
 
     for row in rows:
+        columns = ", ".join(row.keys())
+        placeholders = ", ".join(["?"] * len(row.keys()))
         values = tuple(row)
 
         history_connection.execute(
-            """
-            INSERT OR IGNORE
-            INTO orders_history
-            VALUES (
-                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                ?, ?, ?, ?, ?, ?, ?, ?
-            )
+            f"""
+            INSERT OR IGNORE INTO orders_history
+            ({columns})
+            VALUES ({placeholders})
             """,
             values
         )
-
         history_connection.commit()
 
         found = history_connection.execute(
@@ -259,15 +256,20 @@ def reminder_worker():
 
             for row in rows:
                 try:
-                    delivery_time = datetime.strptime(
-                        f"{row['scheduled_date']} {row['scheduled_time']}",
-                        "%d/%m/%Y %H:%M"
-                    )
+                    try:
+                        delivery_time = datetime.strptime(
+                            f"{row['scheduled_date']} {row['scheduled_time']}",
+                            "%d/%m/%Y %H:%M"
+                        )
+                    except ValueError:
+                        delivery_time = datetime.strptime(
+                            f"{row['scheduled_date']} {row['scheduled_time']}",
+                            "%d/%m/%y %H:%M"
+                        )
 
                     reminder_minutes = int(
                         row["reminder_minutes"] or 0
                     )
-
                     reminder_time = (
                         delivery_time
                         - timedelta(minutes=reminder_minutes)
@@ -512,6 +514,11 @@ def create_order_extra_columns():
 
 def get_customer_by_phone(phone):
     phone = str(phone or "").strip()
+
+    if phone.startswith("+30") and len(phone) == 13:
+        phone = phone[3:]
+    elif phone.startswith("0030") and len(phone) == 14:
+        phone = phone[4:]
 
     if not phone:
         return None

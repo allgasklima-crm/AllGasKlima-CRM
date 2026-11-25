@@ -14,6 +14,69 @@ const sendToDriverBtn =
 */
 let lastSavedOrderId = null;
 
+const quickCylinderMap = {
+    cylinder3kg: "delivery_3kg",
+    cylinder10Mix: "delivery_10kg_mix",
+    cylinder10Propane: "delivery_10kg_propane",
+    cylinder13kg: "delivery_13kg",
+    cylinder25kg: "delivery_25kg"
+};
+
+const quickOrderFields = [
+    "delivery3kg",
+    "delivery10kgMix",
+    "delivery10kgPropane",
+    "delivery13kg",
+    "delivery25kg",
+    "return3kg",
+    "return10kgMix",
+    "return10kgPropane",
+    "return13kg",
+    "return25kg"
+];
+
+function getOrderButtonMode() {
+    const manual = quickOrderFields.some(id =>
+        Number(document.getElementById(id)?.value || 0) !== 0
+    );
+
+    if (manual) return "manual";
+
+    const hasCustomer =
+        typeof currentCustomerId !== "undefined" &&
+        Boolean(currentCustomerId);
+
+    const hasCylinders = Object.keys(quickCylinderMap).some(id =>
+        document.getElementById(id)?.checked
+    );
+
+    return hasCustomer && hasCylinders ? "quick" : "empty";
+}
+
+function updateQuickOrderButton() {
+    if (!saveOrderBtn) return;
+
+    const mode = getOrderButtonMode();
+
+    saveOrderBtn.textContent = mode === "quick"
+        ? "+ Γρήγορη παραγγελία"
+        : "Αποθήκευση παραγγελίας";
+
+    saveOrderBtn.style.background = {
+        quick: "#16a34a",
+        manual: "#1683d8",
+        empty: "#535c6b"
+    }[mode];
+
+    saveOrderBtn.style.color = "#ffffff";
+}
+
+document.addEventListener("input", updateQuickOrderButton);
+document.addEventListener("change", updateQuickOrderButton);
+document.addEventListener("click", () => {
+    setTimeout(updateQuickOrderButton, 0);
+});
+
 
 /* =========================================
    ΑΠΟΘΗΚΕΥΣΗ ΠΑΡΑΓΓΕΛΙΑΣ
@@ -143,6 +206,13 @@ if (saveOrderBtn) {
                         .trim()
             };
 
+if (getOrderButtonMode() === "quick") {
+    for (const [checkboxId, field] of Object.entries(quickCylinderMap)) {
+        orderData[field] =
+            document.getElementById(checkboxId)?.checked ? 1 : 0;
+    }
+}
+
                         if (!orderData.address) {
                     alert(
                         "Συμπλήρωσε τη διεύθυνση του πελάτη."
@@ -174,6 +244,9 @@ if (saveOrderBtn) {
 
         return;
     }
+
+if (saveOrderBtn.disabled) return;
+saveOrderBtn.disabled = true;
 
             try {
 
@@ -244,10 +317,12 @@ if (saveOrderBtn) {
                     error
                 );
 
-                alert(
-                    "Παρουσιάστηκε σφάλμα κατά την αποθήκευση."
-                );
-            }
+alert(
+    "Παρουσιάστηκε σφάλμα κατά την αποθήκευση."
+);
+} finally {
+    saveOrderBtn.disabled = false;
+}
         }
     );
 }
@@ -643,10 +718,11 @@ const scheduleOrderBtn =
     document.getElementById(
         "scheduleOrderBtn"
     );
-
+const scheduledOrderForm =
+    document.getElementById("scheduledOrderForm");
 if (scheduleOrderBtn) {
+scheduleOrderBtn.addEventListener(
 
-    scheduleOrderBtn.addEventListener(
         "click",
         async () => {
 
@@ -931,9 +1007,19 @@ function playReminderSound() {
     }
 }
 
-let notifiedScheduledOrders = new Set();
+const REMINDER_REPEAT_MS = 10 * 60 * 1000;
+
+const notifiedScheduledOrders = new Map(
+    JSON.parse(
+        localStorage.getItem("agkScheduledReminders") || "[]"
+    )
+);
 
 async function checkScheduledOrders() {
+    if (navigator.userAgent.includes("AllGasKlimaAndroid")) {
+        return;
+    }
+
     try {
         const response = await fetch(
             "/api/orders/scheduled",
@@ -975,7 +1061,7 @@ async function checkScheduledOrders() {
 
             const deliveryDateTime =
                 new Date(
-                    Number(year),
+                    Number(year) < 100 ? 2000 + Number(year) : Number(year),
                     Number(month) - 1,
                     Number(day),
                     Number(hour),
@@ -997,15 +1083,26 @@ async function checkScheduledOrders() {
             const orderKey =
                 `${order.id}-${order.scheduled_date}-${order.scheduled_time}`;
 
-            if (
-                    now >= reminderTime &&
-                    !notifiedScheduledOrders.has(orderKey)
-                ) {
-                notifiedScheduledOrders.add(
-                orderKey
-                );
+            const lastReminder = Number(
+    notifiedScheduledOrders.get(orderKey) || 0
+);
 
-                playReminderSound();
+if (
+    !Number.isNaN(reminderTime.getTime()) &&
+    now >= reminderTime &&
+    (
+        lastReminder === 0 ||
+        now.getTime() - lastReminder >= REMINDER_REPEAT_MS
+    )
+) {
+    notifiedScheduledOrders.set(orderKey, now.getTime());
+
+    localStorage.setItem(
+        "agkScheduledReminders",
+        JSON.stringify([...notifiedScheduledOrders])
+    );
+
+                // playReminderSound();
 
                 alert(
                     "🔔 ΠΡΟΓΡΑΜΜΑΤΙΣΜΕΝΗ ΠΑΡΑΓΓΕΛΙΑ\n\n" +

@@ -1,4 +1,4 @@
-/* =========================================================
+﻿/* =========================================================
    ΚΛΗΣΕΙΣ
 ========================================================= */
 
@@ -80,7 +80,7 @@ async function checkIncomingCall() {
         "newCustomerForm"
     );
 
-if (customerForm) {
+if (customerForm && !(/Android/i.test(navigator.userAgent) && getOrderButtonMode() === "quick")) {
     customerForm.scrollIntoView({
         behavior: "smooth",
         block: "start"
@@ -146,7 +146,7 @@ async function initializeIncomingCallWatcher() {
                     "newCustomerForm"
                 );
 
-            if (customerForm) {
+            if (customerForm && !(/Android/i.test(navigator.userAgent) && getOrderButtonMode() === "quick")) {
                 customerForm.scrollIntoView({
                     behavior: "smooth",
                     block: "start"
