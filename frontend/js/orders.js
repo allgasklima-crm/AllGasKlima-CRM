@@ -15,12 +15,62 @@ const sendToDriverBtn =
 let lastSavedOrderId = null;
 
 const quickCylinderMap = {
-    cylinder3kg: "delivery_3kg",
-    cylinder10Mix: "delivery_10kg_mix",
-    cylinder10Propane: "delivery_10kg_propane",
-    cylinder13kg: "delivery_13kg",
-    cylinder25kg: "delivery_25kg"
+    cylinder_3kg: "delivery_3kg",
+    cylinder_10_mix: "delivery_10kg_mix",
+    cylinder_10_propane: "delivery_10kg_propane",
+    cylinder_13kg: "delivery_13kg",
+    cylinder_25kg: "delivery_25kg"
 };
+
+function getHomeOrderQuantities() {
+    const customer = loadedOrderCustomer;
+    if (!customer) return {};
+
+    if (customer.home_order_quantities) {
+        return JSON.parse(customer.home_order_quantities);
+    }
+
+    return Object.fromEntries(
+        Object.entries(quickCylinderMap).map(([customerField, deliveryField]) => [
+            deliveryField, Number(customer[customerField]) > 0 ? 1 : 0
+        ])
+    );
+}
+
+let customerLoadingOrderHistory = null;
+
+async function loadLastOrderQuantities(customer) {
+    if (!customer?.id || customer.home_order_quantities) return;
+
+    customerLoadingOrderHistory = customer;
+    updateQuickOrderButton();
+
+    try {
+        const response = await fetch(`/api/customer/${customer.id}/history`);
+        if (!response.ok) return;
+
+        const { history } = await response.json();
+        if (loadedOrderCustomer !== customer || customer.home_order_quantities) return;
+
+        const fields = Object.values(quickCylinderMap);
+        const lastOrder = history?.find(order =>
+            order.status !== "scheduled" &&
+            fields.some(field => Number(order[field]) > 0)
+        );
+        if (lastOrder) {
+            customer.home_order_quantities = JSON.stringify(Object.fromEntries(
+                fields.map(field => [field, Number(lastOrder[field]) || 0])
+            ));
+        }
+    } catch (error) {
+        console.error("Αποτυχία φόρτωσης τελευταίας παραγγελίας:", error);
+    } finally {
+        if (customerLoadingOrderHistory === customer) {
+            customerLoadingOrderHistory = null;
+            updateQuickOrderButton();
+        }
+    }
+}
 
 const quickOrderFields = [
     "delivery3kg",
@@ -41,16 +91,11 @@ function getOrderButtonMode() {
     );
 
     if (manual) return "manual";
+    if (loadedOrderCustomer && loadedOrderCustomer === customerLoadingOrderHistory) return "empty";
 
-    const hasCustomer =
-        typeof currentCustomerId !== "undefined" &&
-        Boolean(currentCustomerId);
+    const hasSavedCylinder = Object.values(getHomeOrderQuantities()).some(quantity => quantity > 0);
 
-    const hasCylinders = Object.keys(quickCylinderMap).some(id =>
-        document.getElementById(id)?.checked
-    );
-
-    return hasCustomer && hasCylinders ? "quick" : "empty";
+    return hasSavedCylinder ? "quick" : "empty";
 }
 
 function updateQuickOrderButton() {
@@ -58,8 +103,20 @@ function updateQuickOrderButton() {
 
     const mode = getOrderButtonMode();
 
+    const cylinderLabels = {
+        delivery_3kg: "3 kg",
+        delivery_10kg_mix: "10 kg Μίγμα",
+        delivery_10kg_propane: "10 kg Προπάνιο",
+        delivery_13kg: "13 kg",
+        delivery_25kg: "25 kg"
+    };
+    const summary = mode === "quick" ? Object.entries(getHomeOrderQuantities())
+        .filter(([field, quantity]) => quantity > 0 && cylinderLabels[field])
+        .map(([field, quantity]) => `${quantity} × ${cylinderLabels[field]}`)
+        .join(", ") : "";
+
     saveOrderBtn.textContent = mode === "quick"
-        ? "+ Γρήγορη παραγγελία"
+        ? `+ Γρήγορη παραγγελία (${summary})`
         : "Αποθήκευση παραγγελίας";
 
     saveOrderBtn.style.background = {
@@ -206,12 +263,10 @@ if (saveOrderBtn) {
                         .trim()
             };
 
-if (getOrderButtonMode() === "quick") {
-    for (const [checkboxId, field] of Object.entries(quickCylinderMap)) {
-        orderData[field] =
-            document.getElementById(checkboxId)?.checked ? 1 : 0;
-    }
-}
+            orderData.quick_order = getOrderButtonMode() === "quick";
+            if (orderData.quick_order) {
+                Object.assign(orderData, getHomeOrderQuantities());
+            }
 
                         if (!orderData.address) {
                     alert(
@@ -249,6 +304,7 @@ if (saveOrderBtn.disabled) return;
 saveOrderBtn.disabled = true;
 
             try {
+                if (!currentCustomerId && !await saveCustomer()) return;
 
                 const response =
                     await fetch(
@@ -295,6 +351,16 @@ saveOrderBtn.disabled = true;
                 lastSavedOrderId =
                     data.order_id;
 
+
+                if (
+                    loadedOrderCustomer &&
+                    loadedOrderCustomer.id === data.customer_id &&
+                    data.home_order_quantities
+                ) {
+                    loadedOrderCustomer.home_order_quantities = data.home_order_quantities;
+                    clearOrderDraft();
+                    updateQuickOrderButton();
+                }
 
                 alert(
                     "Η παραγγελία αποθηκεύτηκε επιτυχώς."
@@ -558,7 +624,7 @@ async function loadTodayOrders() {
                     class="btn btn-danger delete-today-order-btn"
                     data-order-id="${order.id}"
                 >
-                    Διαγραφή
+                    Αφαίρεση από σήμερα
                 </button>
             </td>
             `;
@@ -573,7 +639,7 @@ if (deleteButton) {
             event.stopPropagation();
 
             const confirmed = confirm(
-                "Θέλεις να διαγράψεις αυτή την παραγγελία;"
+                "Να αφαιρεθεί από τις σημερινές παραγγελίες; Θα παραμείνει στο ιστορικό του πελάτη."
             );
 
             if (!confirmed) {
@@ -582,9 +648,9 @@ if (deleteButton) {
 
             try {
                 const response = await fetch(
-                    `/api/orders/${order.id}`,
+                    `/api/orders/${order.id}/remove-from-today`,
                     {
-                        method: "DELETE"
+                        method: "POST"
                     }
                 );
 
@@ -593,7 +659,7 @@ if (deleteButton) {
                 if (!response.ok || !result.success) {
                     alert(
                         result.message ||
-                        "Η διαγραφή απέτυχε."
+                        "Η αφαίρεση απέτυχε."
                     );
                     return;
                 }
@@ -605,7 +671,7 @@ if (deleteButton) {
                 console.error(error);
 
                 alert(
-                    "Παρουσιάστηκε σφάλμα κατά τη διαγραφή."
+                    "Παρουσιάστηκε σφάλμα κατά την αφαίρεση."
                 );
             }
         }
@@ -1146,46 +1212,17 @@ setInterval(
 const clearOrderTableBtn =
     document.getElementById("clearOrderTableBtn");
 
-if (clearOrderTableBtn) {
+function clearOrderDraft() {
+    for (const id of quickOrderFields) {
+        const input = document.getElementById(id);
+        if (input) input.value = "";
+    }
 
-    clearOrderTableBtn.addEventListener(
-        "click",
-        () => {
-
-            const orderFieldIds = [
-                "delivery3kg",
-                "delivery10kgMix",
-                "delivery10kgPropane",
-                "delivery13kg",
-                "delivery25kg",
-
-                "return3kg",
-                "return10kgMix",
-                "return10kgPropane",
-                "return13kg",
-                "return25kg"
-            ];
-
-            orderFieldIds.forEach(
-                (id) => {
-                    const input =
-                        document.getElementById(id);
-
-                    if (input) {
-                        input.value = "";
-                    }
-                }
-            );
-
-            const orderNotes =
-                document.getElementById("orderNotes");
-
-            if (orderNotes) {
-                orderNotes.value = "";
-            }
-        }
-    );
+    const orderNotes = document.getElementById("orderNotes");
+    if (orderNotes) orderNotes.value = "";
 }
+
+clearOrderTableBtn?.addEventListener("click", clearOrderDraft);
 // PRODUCT BUTTONS
 document.querySelectorAll('.order-product-btn').forEach((button)=>{button.addEventListener('click',()=>{const input=document.getElementById(button.dataset.target);if(!input)return;input.value=Number(input.value||0)+1;});});
 

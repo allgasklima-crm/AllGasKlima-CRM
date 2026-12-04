@@ -675,6 +675,53 @@ textarea:focus {
     display: none !important;
 }
 
+#scheduledOrderEditor {
+    width: min(460px, calc(100vw - 24px));
+    max-height: calc(100vh - 24px);
+    padding: 22px;
+    border: 0;
+    border-radius: 14px;
+    color: inherit;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+}
+
+#scheduledOrderEditor::backdrop {
+    background: rgba(20, 24, 32, 0.55);
+}
+
+#scheduledOrderEditor h2 {
+    margin: 0 0 6px;
+    font-size: 19px;
+}
+
+#scheduledOrderEditCustomer {
+    margin: 0 0 16px;
+}
+
+#scheduledOrderEditor input {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin-top: 4px;
+}
+
+#scheduledOrderEditError {
+    color: #a32121;
+    margin: 12px 0 0;
+}
+
+.scheduled-order-edit-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+#scheduledOrdersBody .edit-scheduled-order-btn {
+    margin-bottom: 4px;
+}
+
 .directory-window {
     width: min(1100px, 95vw);
     max-height: 85vh;

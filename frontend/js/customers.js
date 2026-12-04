@@ -108,6 +108,7 @@ const serviceNaturalGasInput =
 // =========================================================
 
 let currentCustomerId = null;
+let loadedOrderCustomer = null;
 
 
 // =========================================================
@@ -317,9 +318,14 @@ function clearCustomerForm(
         retailInput.checked = true;
     }
 
+    if (loadedOrderCustomer) {
+        clearOrderDraft();
+    }
     currentCustomerId = null;
+    loadedOrderCustomer = null;
 
     updateNoteCustomerStatus();
+    updateQuickOrderButton();
 }
 
 
@@ -332,8 +338,11 @@ function fillCustomerForm(customer) {
         return;
     }
 
-    currentCustomerId =
-        customer.id ?? null;
+    if (loadedOrderCustomer && loadedOrderCustomer.id !== customer.id) {
+        clearOrderDraft();
+    }
+    currentCustomerId = customer.id ?? null;
+    loadedOrderCustomer = currentCustomerId ? customer : null;
 
     if (fullnameInput) {
         fullnameInput.value =
@@ -520,8 +529,7 @@ function fillCustomerForm(customer) {
     }
 
     const customerType =
-        customer.customer_type ||
-        "retail";
+        customer.customer_type === "wholesale" ? "wholesale" : "retail";
 
     const customerTypeInput =
         document.querySelector(
@@ -533,19 +541,19 @@ function fillCustomerForm(customer) {
     }
 
     updateNoteCustomerStatus();
-   setTimeout(() => {
+    loadLastOrderQuantities(loadedOrderCustomer);
     updateQuickOrderButton();
 
-    if (
-        /Android/i.test(navigator.userAgent) &&
-        getOrderButtonMode() === "quick"
-    ) {
-        saveOrderBtn.scrollIntoView({
-            behavior: "instant",
-            block: "center"
-        });
+    if (/Android/i.test(navigator.userAgent)) {
+        setTimeout(() => {
+            if (loadedOrderCustomer === customer && getOrderButtonMode() === "quick") {
+                saveOrderBtn.scrollIntoView({
+                    behavior: "instant",
+                    block: "center"
+                });
+            }
+        }, 1000);
     }
-}, 1000); 
 }
 
 
@@ -927,6 +935,14 @@ async function saveCustomer(event) {
             )?.value || "retail"
     };
 
+    Object.assign(customerData, {
+        delivery_3kg: document.getElementById("delivery3kg")?.value,
+        delivery_10kg_mix: document.getElementById("delivery10kgMix")?.value,
+        delivery_10kg_propane: document.getElementById("delivery10kgPropane")?.value,
+        delivery_13kg: document.getElementById("delivery13kg")?.value,
+        delivery_25kg: document.getElementById("delivery25kg")?.value
+    });
+
     console.log(
         "CUSTOMER DATA:",
         customerData
@@ -1113,6 +1129,7 @@ async function saveCustomer(event) {
         );
 
         await updateCustomerNumber();
+        return data.customer;
 
     } catch (error) {
         console.error(

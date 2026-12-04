@@ -1,5 +1,6 @@
 ﻿from datetime import datetime, timedelta
 from pathlib import Path
+import json
 import sqlite3
 import threading
 import time
@@ -454,7 +455,8 @@ def create_customer_columns():
         "loan_empty_cylinders": "INTEGER NOT NULL DEFAULT 0",
         "service_lpg": "INTEGER NOT NULL DEFAULT 0",
         "service_natural_gas": "INTEGER NOT NULL DEFAULT 0",
-        "customer_type": "TEXT NOT NULL DEFAULT 'retail'"
+        "customer_type": "TEXT NOT NULL DEFAULT 'retail'",
+        "home_order_quantities": "TEXT"
     }
 
     for column_name, column_definition in required_columns.items():
@@ -995,6 +997,31 @@ def find_customer():
 # ΔΗΜΙΟΥΡΓΙΑ ΠΕΛΑΤΗ
 # =========================================================
 
+DELIVERY_FIELDS = (
+    "delivery_3kg",
+    "delivery_10kg_mix",
+    "delivery_10kg_propane",
+    "delivery_13kg",
+    "delivery_25kg",
+)
+
+
+def remember_home_order(connection, customer_id, delivery):
+    quantities = {
+        field: safe_non_negative_int(delivery.get(field))
+        for field in DELIVERY_FIELDS
+    }
+    if customer_id and any(quantities.values()):
+        connection.execute(
+            """
+            UPDATE customers
+            SET home_order_quantities = ?
+            WHERE id = ?
+            """,
+            (json.dumps(quantities), customer_id),
+        )
+
+
 @app.post("/api/customer")
 def create_customer():
     data = request.get_json(
@@ -1205,9 +1232,9 @@ def create_customer():
                 )
             )
 
-        connection.commit()
-
         customer_id = cursor.lastrowid
+        remember_home_order(connection, customer_id, data)
+        connection.commit()
 
         customer = connection.execute(
                 """
@@ -1486,6 +1513,7 @@ def update_customer(
             )
         )
 
+        remember_home_order(connection, customer_id, data)
         connection.commit()
 
         customer = connection.execute(
@@ -2147,15 +2175,25 @@ def save_order():
             )
         )
 
-    connection.commit()
-
     order_id = cursor.lastrowid
+    remember_home_order(connection, customer_id, data)
+
+    customer_defaults = connection.execute(
+        "SELECT home_order_quantities FROM customers WHERE id = ?",
+        (customer_id,),
+    ).fetchone()
+    connection.commit()
 
     connection.close()
 
     return jsonify({
         "success":
             True,
+
+        "customer_id": customer_id,
+        "home_order_quantities": (
+            customer_defaults["home_order_quantities"] if customer_defaults else None
+        ),
 
         "order_id":
             order_id,
@@ -2382,6 +2420,7 @@ def send_order_to_driver(
             SELECT id
             FROM orders
             WHERE id = ?
+              AND COALESCE(status, 'new') != 'cleared'
             LIMIT 1
             """,
             (
@@ -2405,6 +2444,7 @@ def send_order_to_driver(
         UPDATE orders
         SET status = 'in_delivery'
         WHERE id = ?
+        AND COALESCE(status, 'new') != 'cleared'
         """,
         (
             order_id,
@@ -2440,6 +2480,7 @@ def complete_order(
             UPDATE orders
             SET status = 'completed'
             WHERE id = ?
+            AND COALESCE(status, 'new') != 'cleared'
             """,
             (
                 order_id,
@@ -2474,8 +2515,8 @@ def complete_order(
 # ΔΙΑΓΡΑΦΗ ΜΙΑΣ ΣΗΜΕΡΙΝΗΣ ΠΑΡΑΓΓΕΛΙΑΣ
 # =========================================================
 
-@app.delete(
-    "/api/orders/<int:order_id>"
+@app.post(
+    "/api/orders/<int:order_id>/remove-from-today"
 )
 def delete_order(
     order_id
@@ -2484,9 +2525,10 @@ def delete_order(
 
     cursor = connection.execute(
         """
-        DELETE FROM orders
+        UPDATE orders
+        SET status = 'cleared'
         WHERE id = ?
-        AND status != 'scheduled'
+        AND COALESCE(status, 'new') NOT IN ('scheduled', 'cleared')
         """,
         (
             order_id,
@@ -2507,7 +2549,7 @@ def delete_order(
 
     return jsonify({
         "success": True,
-        "message": "Η παραγγελία διαγράφηκε."
+        "message": "Η παραγγελία αφαιρέθηκε από τις σημερινές και παραμένει στο ιστορικό."
     })
 
 # =========================================================
