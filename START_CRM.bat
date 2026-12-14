@@ -24,6 +24,6 @@ if errorlevel 1 (
 timeout /t 2 /nobreak >nul
 
 REM Ανοιγει το CRM
-start "" "http://127.0.0.1:5001"
+start "" chrome.exe "http://127.0.0.1:5001"
 
 exit

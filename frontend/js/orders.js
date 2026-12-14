@@ -1,4 +1,4 @@
-/* =========================================
+﻿/* =========================================
    ΠΑΡΑΓΓΕΛΙΕΣ
 ========================================= */
 
@@ -536,13 +536,17 @@ async function loadTodayOrders() {
     }
 
     try {
-        const response = await fetch("/api/orders/today");
+        const response = await fetch("/api/orders/today", { cache: "no-store" });
         const data = await response.json();
 
         if (!data.success) {
             throw new Error("Αποτυχία φόρτωσης παραγγελιών.");
         }
 
+        const collapsedGroups = new Set([...todayOrdersBody.querySelectorAll('.today-area-toggle[aria-expanded=false]')].map(b => b.dataset.groupKey));
+        const signature = JSON.stringify(data.orders || []);
+        if (todayOrdersBody.dataset.signature === signature) return;
+        todayOrdersBody.dataset.signature = signature;
         todayOrdersBody.innerHTML = "";
 
         if (!data.orders || data.orders.length === 0) {
@@ -554,7 +558,98 @@ async function loadTodayOrders() {
             return;
         }
 
-        data.orders.forEach((order, index) => {
+        const normalizeArea = (area) => {
+            const key = (area || "").trim()
+                .toLocaleLowerCase("el-GR")
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .replace(/ς/g, "σ")
+                .replace(/\s+/g, " ");
+
+            const aliases = {
+                "αμπελοκοιπη": "αμπελοκηποι",
+                "αμπελοκοιποι": "αμπελοκηποι",
+                "αμπελοκηπη": "αμπελοκηποι",
+                "ευοσμο": "ευοσμοσ",
+                "ελευθεριο κορδελιο": "κορδελιο"
+            };
+
+            return aliases[key] || key || "ωωω";
+        };
+
+        const sortedOrders = [...data.orders].sort((a, b) => {
+            const statusA = a.status === "completed" ? 1 : 0;
+            const statusB = b.status === "completed" ? 1 : 0;
+
+            return statusA - statusB ||
+                normalizeArea(a.area).localeCompare(normalizeArea(b.area), "el");
+        });
+
+        const groupKey = (order) => order.status === "completed"
+    ? "completed"
+    : "area:" + normalizeArea(order.area);
+
+const groupCounts = new Map();
+
+sortedOrders.forEach(order => {
+    const key = groupKey(order);
+    groupCounts.set(key, (groupCounts.get(key) || 0) + 1);
+});
+
+let currentGroup = null;
+let groupRows = [];
+
+sortedOrders.forEach((order, index) => {
+    const key = groupKey(order);
+
+    if (key !== currentGroup) {
+        currentGroup = key;
+        groupRows = [];
+
+        const rows = groupRows;
+        const header = document.createElement("tr");
+        header.className = "today-area-header";
+
+        if (key === "completed") {
+            header.classList.add("today-completed-header");
+        }
+
+        const cell = document.createElement("td");
+        cell.colSpan = 9;
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "today-area-toggle";
+
+        const areaNames = {
+            "αμπελοκηποι": "\u0391μπελόκηποι",
+            "ευοσμοσ": "\u0395ύοσμος",
+            "κορδελιο": "\u039Aορδελιό"
+        };
+
+        const name = key === "completed"
+            ? "\u0395κτελεσμένες παραγγελίες"
+            : areaNames[normalizeArea(order.area)] ||
+              order.area || "\u03A7ωρίς περιοχή";
+
+        const label = `${name} (${groupCounts.get(key)})`;
+
+        button.textContent = "▼ " + label;
+        button.setAttribute("aria-expanded", "true");
+
+        button.addEventListener("click", () => {
+            const expanded = button.getAttribute("aria-expanded") === "true";
+            rows.forEach(r => r.hidden = expanded);
+            button.setAttribute("aria-expanded", String(!expanded));
+            button.textContent = (expanded ? "▶ " : "▼ ") + label;
+        });
+
+        button.dataset.groupKey = key;
+        if (collapsedGroups.has(key)) queueMicrotask(() => button.click());
+        cell.appendChild(button);
+        header.appendChild(cell);
+        todayOrdersBody.appendChild(header);
+    }
             const products = [];
 
             if (Number(order.delivery_3kg) > 0) {
@@ -615,7 +710,7 @@ async function loadTodayOrders() {
                 <td>${order.address || ""}</td>
                 <td>${products.join("<br>") || "-"}</td>
                 <td class="order-status">
-            ${order.status === "completed" ? "Εκτελέστηκε" : "Νέα"}
+            ${order.status === "completed" ? "Εκτελέστηκε" : order.status === "scheduled" ? "<span style='color:#d97706;font-weight:700'>Προγραμματισμένη</span>" : "Νέα"}
             </td>
 
             <td>
@@ -664,7 +759,7 @@ if (deleteButton) {
                     return;
                 }
 
-                row.remove();
+                await loadTodayOrders();
                 await loadTodayOrdersCount();
 
             } catch (error) {
@@ -694,20 +789,14 @@ if (deleteButton) {
                     const result = await response.json();
 
                     if (result.success) {
-                        const statusCell =
-                            row.querySelector(".order-status");
-
-                        if (statusCell) {
-                            statusCell.textContent = "Εκτελέστηκε";
-                        }
-
-                        row.classList.add("completed-order");
+                        await loadTodayOrders();
+                        await loadTodayOrdersCount();
                     }
                 } catch (error) {
                     console.error(error);
                 }
             });
-            todayOrdersBody.appendChild(row);
+            groupRows.push(row); todayOrdersBody.appendChild(row);
         });
 
     } catch (error) {
@@ -743,6 +832,24 @@ if (todayOrdersCard && todayOrdersModal && closeTodayOrdersBtn) {
         }
     });
 }
+
+const ordersDateFormatter = new Intl.DateTimeFormat("el-GR", {
+    timeZone: "Europe/Athens"
+});
+let todayOrdersDate = ordersDateFormatter.format(new Date());
+
+setInterval(() => {
+    const currentDate = ordersDateFormatter.format(new Date());
+    if (currentDate === todayOrdersDate) {
+        return;
+    }
+
+    todayOrdersDate = currentDate;
+    loadTodayOrdersCount();
+    if (todayOrdersModal && !todayOrdersModal.classList.contains("hidden")) {
+        loadTodayOrders();
+    }
+}, 5000);
 
 const deleteAllTodayOrdersBtn = document.getElementById("deleteAllTodayOrdersBtn");
 

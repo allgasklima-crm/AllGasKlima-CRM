@@ -1,4 +1,4 @@
-/* =========================================================
+﻿/* =========================================================
    ALLGASKLIMA CRM - DASHBOARD
 ========================================================= */
 
@@ -974,6 +974,8 @@ async function refreshDashboard() {
     ) {
         await loadTodayOrdersCount();
     }
+
+    if (document.getElementById("todayOrdersModal")?.classList.contains("hidden") === false) { await loadTodayOrders(); }
 
     await loadInDeliveryOrders();
 

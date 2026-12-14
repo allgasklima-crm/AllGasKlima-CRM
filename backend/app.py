@@ -78,7 +78,7 @@ def archive_old_orders():
             'cleared'
         )
 
-        AND datetime(created_at) <= datetime(
+        AND datetime(COALESCE(completed_at, created_at)) <= datetime(
             'now',
             '-24 hours'
         )
@@ -2203,6 +2203,20 @@ def save_order():
     })
 
 
+# Use the same selection for the list, its count, and its bulk clear.
+TODAY_ORDERS_FILTER = """
+    ((COALESCE(status, 'new') NOT IN ('cleared', 'scheduled')
+    AND (
+        DATE(created_at, 'localtime') = DATE('now', 'localtime')
+        OR (
+            DATE(created_at, 'localtime') < DATE('now', 'localtime')
+            AND DATE(created_at, 'localtime') >= '2026-12-03'
+            AND COALESCE(status, 'new') IN ('new', 'in_delivery')
+        )
+    )) OR (status = 'scheduled' AND datetime((CASE WHEN length(scheduled_date)=8 THEN '20' ELSE '' END) || substr(scheduled_date,7) || '-' || substr(scheduled_date,4,2) || '-' || substr(scheduled_date,1,2) || ' ' || scheduled_time) <= datetime('now', 'localtime')) OR (status = 'completed' AND DATE(completed_at, 'localtime') = DATE('now', 'localtime')))
+"""
+
+
 # =========================================================
 # ΠΛΗΘΟΣ ΣΗΜΕΡΙΝΩΝ ΠΑΡΑΓΓΕΛΙΩΝ
 # =========================================================
@@ -2214,23 +2228,12 @@ def get_today_orders_count():
     connection = get_connection()
 
     row = connection.execute(
-            """
+            f"""
             SELECT COUNT(*) AS total
 
             FROM orders
 
-            WHERE DATE(
-                created_at,
-                'localtime'
-            ) = DATE(
-                'now',
-                'localtime'
-            )
-
-            AND COALESCE(
-                status,
-                'new'
-            ) != 'cleared'
+            WHERE {TODAY_ORDERS_FILTER}
             """
         ).fetchone()
 
@@ -2260,27 +2263,12 @@ def get_today_orders():
     connection = get_connection()
 
     rows = connection.execute(
-            """
+            f"""
             SELECT *
 
             FROM orders
 
-            WHERE DATE(
-                created_at,
-                'localtime'
-            ) = DATE(
-                'now',
-                'localtime'
-            )
-
-           AND COALESCE(
-                status,
-                'new'
-            ) NOT IN (
-                'cleared',
-                'scheduled'
-            )
-
+            WHERE {TODAY_ORDERS_FILTER}
             ORDER BY
                 created_at DESC,
                 id DESC
@@ -2478,7 +2466,7 @@ def complete_order(
     cursor = connection.execute(
             """
             UPDATE orders
-            SET status = 'completed'
+            SET status = 'completed', completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP)
             WHERE id = ?
             AND COALESCE(status, 'new') != 'cleared'
             """,
@@ -2524,11 +2512,11 @@ def delete_order(
     connection = get_connection()
 
     cursor = connection.execute(
-        """
+        f"""
         UPDATE orders
         SET status = 'cleared'
         WHERE id = ?
-        AND COALESCE(status, 'new') NOT IN ('scheduled', 'cleared')
+        AND {TODAY_ORDERS_FILTER}
         """,
         (
             order_id,
@@ -2563,26 +2551,12 @@ def clear_today_orders():
     connection = get_connection()
 
     cursor = connection.execute(
-            """
+            f"""
             UPDATE orders
 
             SET status = 'cleared'
 
-            WHERE DATE(
-                created_at,
-                'localtime'
-            ) = DATE(
-                'now',
-                'localtime'
-            )
-
-            AND COALESCE(
-                status,
-                'new'
-            ) NOT IN (
-                'cleared',
-                'scheduled'
-            )
+            WHERE {TODAY_ORDERS_FILTER}
             """
         )
 

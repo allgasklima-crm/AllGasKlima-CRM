@@ -856,3 +856,37 @@ textarea:focus {
 @media (max-width: 720px) { .note-order-jump-btn { display: inline-flex; } }
 .note-customer-status-light { width: 12px; height: 12px; border-radius: 50%; background: #dc2626; display: inline-block; margin-right: 8px; flex: 0 0 12px; }
 .note-customer-status-light.is-complete { background: #16a34a; }
+
+/* Today orders - Area groups */
+#todayOrdersModal .today-area-header td {
+    background: #4e237f;
+    padding: 0;
+    border: 0;
+}
+
+#todayOrdersModal .today-area-toggle {
+    display: block;
+    width: 100%;
+    padding: 12px 16px;
+    background: transparent;
+    color: #ffffff;
+    border: 0;
+    text-align: left;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+#todayOrdersModal .today-area-toggle:hover {
+    background: rgba(255,255,255,0.12);
+}
+
+#todayOrdersModal .today-completed-header td {
+    background: #18723a;
+}
+
+#todayOrdersModal tr[hidden] {
+    display: none !important;
+}
+
+#todayOrdersModal .today-area-toggle { text-indent: 0 !important; letter-spacing: normal !important; padding-left: 20px !important; }
