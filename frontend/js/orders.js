@@ -681,15 +681,17 @@ sortedOrders.forEach((order, index) => {
         createdAt.replace(" ", "T") + "Z"
     );
 
-    time = utcDate.toLocaleTimeString(
-        "el-GR",
-        {
-            timeZone: "Europe/Athens",
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: false
-        }
-    );
+   time = utcDate.toLocaleDateString("el-GR", {
+    timeZone: "Europe/Athens",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric"
+}) + " · " + utcDate.toLocaleTimeString("el-GR", {
+    timeZone: "Europe/Athens",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+});
 }
 
             const row = document.createElement("tr");
