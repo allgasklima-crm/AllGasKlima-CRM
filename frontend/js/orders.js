@@ -723,6 +723,50 @@ sortedOrders.forEach((order, index) => {
                 </button>
             </td>
             `;
+const actions = document.createElement("div");
+actions.style.cssText = "display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap";
+
+function addAction(label, url, color) {
+    const link = document.createElement("a");
+    link.textContent = label;
+    link.href = url;
+    link.style.cssText =
+        "flex:1;padding:10px;border-radius:8px;text-align:center;color:white;font-weight:700;text-decoration:none;background:" + color;
+
+    link.addEventListener("click", event => {
+        event.stopPropagation();
+    });
+
+    if (url.startsWith("https:")) {
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+    }
+
+    actions.appendChild(link);
+}
+
+const phone = String(order.phone1 || "").replace(/[^\d+]/g, "");
+
+if (phone) {
+    addAction("📞 Κλήση", "tel:" + phone, "#15803d");
+}
+
+if (String(order.address || "").trim()) {
+    const location = [
+        order.address,
+        order.area,
+        "Θεσσαλονίκη, Ελλάδα"
+    ].filter(Boolean).join(", ");
+
+    addAction(
+        "📍 Χάρτης",
+        "https://www.google.com/maps/search/?api=1&query=" +
+        encodeURIComponent(location),
+        "#2563eb"
+    );
+}
+
+row.lastElementChild.prepend(actions);
 
 const deleteButton =
     row.querySelector(".delete-today-order-btn");
