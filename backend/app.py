@@ -2294,6 +2294,70 @@ def get_today_orders():
 # ΙΣΤΟΡΙΚΟ ΠΑΡΑΓΓΕΛΙΩΝ ΠΕΛΑΤΗ
 # =========================================================
 
+
+@app.get("/api/customers/history")
+def get_all_customers_history():
+    from flask import request
+    from datetime import date
+
+    date_from = request.args.get("from", "").strip()
+    date_to = request.args.get("to", "").strip()
+
+    try:
+        if date_from:
+            date.fromisoformat(date_from)
+        if date_to:
+            date.fromisoformat(date_to)
+        if date_from and date_to and date_from > date_to:
+            raise ValueError()
+    except ValueError:
+        return jsonify({"success": False, "message": "Invalid date range"}), 400
+
+    conditions = []
+    params = []
+
+    if date_from:
+        conditions.append("date(created_at) >= ?")
+        params.append(date_from)
+
+    if date_to:
+        conditions.append("date(created_at) <= ?")
+        params.append(date_to)
+
+    where = " WHERE " + " AND ".join(conditions) if conditions else ""
+
+    connection = get_connection()
+    history_connection = get_history_connection()
+
+    try:
+        active = connection.execute(
+            "SELECT * FROM orders" + where, params
+        ).fetchall()
+
+        archived = history_connection.execute(
+            "SELECT * FROM orders_history" + where, params
+        ).fetchall()
+
+        rows = [dict(row) for row in list(active) + list(archived)]
+
+        rows.sort(
+            key=lambda row: (
+                row.get("created_at") or "",
+                row.get("id") or 0
+            ),
+            reverse=True
+        )
+
+        return jsonify({
+            "success": True,
+            "count": len(rows),
+            "history": rows
+        })
+    finally:
+        history_connection.close()
+        connection.close()
+
+
 @app.get(
     "/api/customer/<int:customer_id>/history"
 )

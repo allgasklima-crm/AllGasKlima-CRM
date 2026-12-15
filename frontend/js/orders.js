@@ -945,6 +945,65 @@ scheduleOrderBtn.addEventListener(
         "click",
         async () => {
 
+const deliveryFields = [
+    ["delivery3kg", "delivery_3kg", "3 kg"],
+    ["delivery10kgMix", "delivery_10kg_mix", "10 kg Μίγμα"],
+    ["delivery10kgPropane", "delivery_10kg_propane", "10 kg Προπάνιο"],
+    ["delivery13kg", "delivery_13kg", "13 kg"],
+    ["delivery25kg", "delivery_25kg", "25 kg"]
+];
+
+const hasQuantities = deliveryFields.some(
+    ([id]) => Number(document.getElementById(id)?.value || 0) > 0
+);
+
+if (!hasQuantities &&
+    typeof currentCustomerId !== "undefined" &&
+    currentCustomerId) {
+    try {
+        const response = await fetch(
+            `/api/customer/${currentCustomerId}/history`,
+            { cache: "no-store" }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error("History unavailable");
+        }
+
+        const previous = (data.history || []).find(
+            order => order.status !== "scheduled" &&
+                deliveryFields.some(
+                    ([id, key]) => Number(order[key] || 0) > 0
+                )
+        );
+
+        if (previous) {
+            for (const [id, key] of deliveryFields) {
+                const input = document.getElementById(id);
+                if (input) input.value = previous[key] || 0;
+            }
+        }
+    } catch (error) {
+        alert("Δεν ήταν δυνατή η ανάκτηση προηγούμενων ποσοτήτων.");
+        return;
+    }
+}
+
+const quantitiesText = deliveryFields.map(
+    ([id, key, label]) =>
+        label + ": " + (document.getElementById(id)?.value || 0)
+).join("\n");
+
+if (!confirm(
+    "Ποσότητες παράδοσης:\n\n" +
+    quantitiesText +
+    "\n\nOK: Συνέχεια\nΑκύρωση: Διόρθωση ποσοτήτων"
+)) {
+    return;
+}
+
             const deliveryDate =
                 prompt(
                     "Ημερομηνία παράδοσης (π.χ. 20/08/2026):"

@@ -186,7 +186,15 @@ function getHistoryStatusText(status) {
 }
 
 
+let historyMode = "customer";
+let historySelectedId = null;
+let historyRequestId = 0;
+
 async function loadCustomerHistory() {
+    const requestId = ++historyRequestId;
+    const all = historyMode === "all";
+    const from = document.getElementById("historyDateFrom").value;
+    const to = document.getElementById("historyDateTo").value;
 
     const content =
         document.getElementById(
@@ -198,28 +206,30 @@ async function loadCustomerHistory() {
     }
 
 
-    if (
-        typeof currentCustomerId ===
-            "undefined" ||
-        currentCustomerId === null
-    ) {
 
-        content.innerHTML =
-            "Δεν έχει επιλεγεί πελάτης.";
-
+    if (!all && historySelectedId == null) {
+        content.textContent = "Select a customer first.";
         return;
     }
 
+    if (from && to && from > to) {
+        content.textContent = "\u039b\u03ac\u03b8\u03bf\u03c2 \u03b7\u03bc\u03b5\u03c1\u03bf\u03bc\u03b7\u03bd\u03af\u03b5\u03c2.";
+        return;
+    }
 
-    content.innerHTML =
-        "Φόρτωση ιστορικού...";
+    const params = new URLSearchParams();
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
 
+    const url = all
+        ? `/api/customers/history?${params}`
+        : `/api/customer/${historySelectedId}/history`;
 
     try {
 
         const response =
             await fetch(
-                `/api/customer/${currentCustomerId}/history`,
+                url,
                 {
                     cache: "no-store"
                 }
@@ -228,6 +238,7 @@ async function loadCustomerHistory() {
 
         const data =
             await response.json();
+        if (requestId !== historyRequestId) return;
 
 
         if (
@@ -244,9 +255,9 @@ async function loadCustomerHistory() {
 
 
         const customer =
-            data.customer;
+            data.customer || {};
 
-        const history =
+        let history =
             Array.isArray(
                 data.history
             )
@@ -254,7 +265,13 @@ async function loadCustomerHistory() {
                 : [];
 
 
-        let html = `
+
+        history = history.filter(order => {
+            const day = String(order.created_at || "").slice(0, 10);
+            return (!from || day >= from) && (!to || day <= to);
+        });
+
+        let html = all ? "" : `
 
             <div
                 style="
@@ -294,6 +311,8 @@ async function loadCustomerHistory() {
         `;
 
 
+        html += `<p><strong>\u03a3\u03cd\u03bd\u03bf\u03bb\u03bf: ${history.length}</strong></p>`;
+
         if (history.length === 0) {
 
             html += `
@@ -303,9 +322,7 @@ async function loadCustomerHistory() {
                         text-align:center;
                     "
                 >
-                    Δεν υπάρχουν ακόμη
-                    παραγγελίες για αυτόν
-                    τον πελάτη.
+                    Δεν βρέθηκαν παραγγελίες.
                 </div>
             `;
 
@@ -335,6 +352,7 @@ async function loadCustomerHistory() {
                     <thead>
 
                         <tr>
+        ${all ? '<th style="padding:10px;text-align:left;">\u03a0\u03b5\u03bb\u03ac\u03c4\u03b7\u03c2</th>' : ''}
 
                             <th style="padding:10px;text-align:left;">
                                 Ημερομηνία
@@ -390,6 +408,11 @@ async function loadCustomerHistory() {
                         "
                     >
 
+
+        ${all ? `<td style="padding:10px">
+            <strong>${escapeHtml(order.fullname || "-")}</strong>
+            <div>${escapeHtml(order.area || "-")}</div>
+        </td>` : ""}
                         <td
                             style="
                                 padding:10px;
@@ -688,6 +711,42 @@ function createCustomerHistoryUI() {
     }
 
 
+    const allButton = historyButton.cloneNode(true);
+    allButton.id = "allCustomersHistoryBtn";
+    allButton.textContent = "\u0399\u03c3\u03c4\u03bf\u03c1\u03b9\u03ba\u03cc \u038c\u03bb\u03c9\u03bd \u03c4\u03c9\u03bd \u03a0\u03b5\u03bb\u03b1\u03c4\u03ce\u03bd";
+    historyButton.after(allButton);
+
+    const filters = document.createElement("div");
+    filters.style.cssText = "display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:20px;";
+    filters.innerHTML = `
+        <label>\u0391\u03c0\u03cc<br><input type="date" id="historyDateFrom"></label>
+        <label>\u0388\u03c9\u03c2<br><input type="date" id="historyDateTo"></label>
+        <button type="button" id="historySearchBtn">\u0391\u03bd\u03b1\u03b6\u03ae\u03c4\u03b7\u03c3\u03b7</button>
+        <button type="button" id="historyResetBtn">\u039a\u03b1\u03b8\u03b1\u03c1\u03b9\u03c3\u03bc\u03cc\u03c2</button>
+    `;
+
+    document.getElementById("customerHistoryContent").before(filters);
+
+    function resetDates() {
+        document.getElementById("historyDateFrom").value = "";
+        document.getElementById("historyDateTo").value = "";
+    }
+
+    document.getElementById("historySearchBtn").onclick = loadCustomerHistory;
+    document.getElementById("historyResetBtn").onclick = () => {
+        resetDates();
+        loadCustomerHistory();
+    };
+
+    allButton.onclick = () => {
+        historyMode = "all";
+        historySelectedId = null;
+        modal.querySelector("h2").textContent = allButton.textContent;
+        resetDates();
+        modal.style.display = "block";
+        loadCustomerHistory();
+    };
+
     historyButton.addEventListener(
         "click",
         async () => {
@@ -710,6 +769,10 @@ function createCustomerHistoryUI() {
                 "block";
 
 
+            historyMode = "customer";
+            historySelectedId = currentCustomerId;
+            modal.querySelector("h2").textContent = historyButton.textContent;
+            resetDates();
             await loadCustomerHistory();
         }
     );
