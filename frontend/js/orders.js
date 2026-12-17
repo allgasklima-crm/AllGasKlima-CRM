@@ -1,4 +1,4 @@
-﻿/* =========================================
+/* =========================================
    ΠΑΡΑΓΓΕΛΙΕΣ
 ========================================= */
 
@@ -1004,10 +1004,26 @@ if (!confirm(
     return;
 }
 
-            const deliveryDate =
-                prompt(
-                    "Ημερομηνία παράδοσης (π.χ. 20/08/2026):"
-                );
+            const deliveryDate = await new Promise(resolve => {
+    const dialog = document.createElement("dialog");
+    dialog.style.cssText = "width:min(340px,85vw);padding:20px;border:0;border-radius:12px;box-sizing:border-box;box-shadow:0 10px 40px #0005";
+    dialog.innerHTML = `<h3>Ημερομηνία παράδοσης</h3>
+        <input type="date" lang="el" aria-label="Ημερομηνία παράδοσης" style="width:100%;padding:12px;font-size:18px;box-sizing:border-box">
+        <div style="display:flex;gap:10px;margin-top:16px">
+        <button type="button" data-ok style="flex:1;padding:12px;background:#63339b;color:white;border:0;border-radius:8px">OK</button>
+        <button type="button" data-cancel style="flex:1;padding:12px">Ακύρωση</button></div>`;
+    document.body.appendChild(dialog);
+    const input = dialog.querySelector("input");
+    let result = null;
+    dialog.querySelector("[data-ok]").onclick = () => {
+        if (!input.value) { input.focus(); return; }
+        result = input.value.split("-").reverse().join("/");
+        dialog.close();
+    };
+    dialog.querySelector("[data-cancel]").onclick = () => dialog.close();
+    dialog.addEventListener("close", () => { dialog.remove(); resolve(result); }, {once:true});
+    dialog.showModal();
+});
 
             if (!deliveryDate) {
                 return;
